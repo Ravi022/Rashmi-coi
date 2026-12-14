@@ -178,6 +178,16 @@ export async function POST(req: Request) {
   return json({id, status: b.status});
 } catch (err) {
   console.error('declarations POST failed', err);
+  const message = err instanceof Error ? err.message : '';
+  if (message.includes('DATABASE_URL')) {
+    return json({error: 'Server misconfigured: DATABASE_URL is missing in Vercel.'}, 500);
+  }
+  if (message.includes('MongoDB connection failed') || /ECONN|querySrv|SSL|authentication|ENOTFOUND|timed out/i.test(message)) {
+    return json({
+      error:
+        'Cannot reach MongoDB. Check DATABASE_URL (include /rashmi_coi), Atlas Network Access (0.0.0.0/0), and password.',
+    }, 500);
+  }
   return json({error: 'Unable to save declaration. Please try again.'}, 500);
 }
 }
