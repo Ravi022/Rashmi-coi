@@ -13,7 +13,7 @@ export type UserDoc={
 
 export type SessionDoc={
  _id:string;
- userId: string | null;
+ userId:string;
  expiresAt:Date;
 };
 
@@ -25,7 +25,7 @@ export type LoginAttemptDoc={
 
 export type DeclarationDoc={
  _id:string;
- userId:string;
+ userId:string|null;
  email:string;
  status:DeclarationStatus;
  data:string;

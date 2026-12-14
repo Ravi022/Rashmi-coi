@@ -10,6 +10,7 @@ export async function getPortalUser(){
  const db=await getDb();
  const session=await db.collection<SessionDoc>('sessions').findOne({_id:digest(token),expiresAt:{$gt:new Date()}});
  if(!session)return null;
+ if(!session.userId)return null;
  const u=await db.collection<UserDoc>('users').findOne({_id:session.userId,active:true});
  return u?{userId:u._id,email:u.email,hr:u.role==='hr',local:true}:null;
 }
