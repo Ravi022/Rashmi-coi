@@ -31,6 +31,7 @@ export async function GET(req: Request) {
  * Drafts remain optional for signed-in users. Reviews require HR.
  */
 export async function POST(req: Request) {
+  try {
   if (!sameOrigin(req)) return json({error: 'Request origin is not permitted.'}, 403);
 
   let b: any;
@@ -175,4 +176,8 @@ export async function POST(req: Request) {
   if (old) await col.updateOne({_id: id, userId: u.userId}, {$set: values});
   else await col.insertOne({_id: id, ...values, createdAt: now, review: null});
   return json({id, status: b.status});
+} catch (err) {
+  console.error('declarations POST failed', err);
+  return json({error: 'Unable to save declaration. Please try again.'}, 500);
+}
 }
