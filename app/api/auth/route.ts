@@ -41,4 +41,34 @@ export async function POST(req:Request){
  return Response.json({ok:true},{headers:{'Cache-Control':'no-store','Set-Cookie':cookie(token,28800)}});
  }catch{return reply({error:'Login service unavailable. Please check database setup.'},503)}
 }
+export async function PATCH(req:Request){
+ if(!sameOrigin(req))return reply({error:'Request origin is not permitted.'},403);
+ try{
+ const me=await getPortalUser();
+ if(!me)return reply({error:'Your session has expired. Please sign in again.'},401);
+ if(!me.hr)return reply({error:'Only HR accounts can change the password here.'},403);
+ const text=await req.text();if(text.length>2048)return reply({error:'Invalid request.'},400);
+ let b:any;try{b=JSON.parse(text)}catch{return reply({error:'Invalid request.'},400)}
+ const current=b.currentPassword,next=b.newPassword;
+ if(typeof current!=='string'||typeof next!=='string'||!current)return reply({error:'Enter your current and new password.'},400);
+ if(next.length<10||next.length>256)return reply({error:'New password must be 10 to 256 characters long.'},400);
+ if(next===current)return reply({error:'New password must be different from the current password.'},400);
+ const db=await getDb();
+ const attempts=db.collection<LoginAttemptDoc>('login_attempts');
+ const key=digest('pwchange:'+me.userId);const now=new Date();
+ const existing=await attempts.findOne({_id:key});
+ const count=existing&&existing.expiresAt>now?existing.count+1:1;
+ await attempts.updateOne({_id:key},{$set:{count,expiresAt:existing&&existing.expiresAt>now?existing.expiresAt:new Date(now.getTime()+15*60*1000)}},{upsert:true});
+ if(count>5)return reply({error:'Too many attempts. Please try again in 15 minutes.'},429);
+ const users=db.collection<UserDoc>('users');
+ const u=await users.findOne({_id:me.userId,active:true});
+ if(!u||!(await verifyPassword(current,u.passwordHash)))return reply({error:'Current password is incorrect.'},400);
+ await users.updateOne({_id:u._id},{$set:{passwordHash:await hashPassword(next)}});
+ await attempts.deleteOne({_id:key});
+ // Sign out every other session of this account; keep the current one.
+ const token=(await cookies()).get(SESSION_COOKIE)?.value;
+ await db.collection<SessionDoc>('sessions').deleteMany({userId:u._id,...(token?{_id:{$ne:digest(token)}}:{})});
+ return reply({ok:true});
+ }catch{return reply({error:'Password service unavailable. Please try again.'},503)}
+}
 export async function DELETE(req:Request){if(!sameOrigin(req))return reply({error:'Request origin is not permitted.'},403);const token=(await cookies()).get(SESSION_COOKIE)?.value;if(token)await (await getDb()).collection<SessionDoc>('sessions').deleteOne({_id:digest(token)});return Response.json({ok:true},{headers:{'Cache-Control':'no-store','Set-Cookie':cookie('',0)}})}
